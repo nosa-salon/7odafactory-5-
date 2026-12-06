@@ -219,3 +219,10 @@ html[dir="rtl"] #toasts { transform: translateX(50%); }
   .cal-day { min-height: 52px; padding: 4px 5px; }
   .bar { grid-template-columns: 80px 1fr 38px; }
 }
+
+/* زر تثبيت التطبيق */
+.install-side { margin: 0 14px 12px; width: calc(100% - 28px); background: linear-gradient(135deg, var(--brand-2), #14b8a6); color: #fff; border: 0; border-radius: 10px; padding: 10px; font-weight: 800; cursor: pointer; font-size: .9rem; }
+.install-side:hover { filter: brightness(1.08); }
+.install-top { display: none; }
+@media (max-width: 1000px) { .install-top:not(.hidden) { display: inline-flex; } }
+.steps { padding-inline-start: 20px; line-height: 2; }

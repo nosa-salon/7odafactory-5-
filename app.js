@@ -859,6 +859,26 @@ function listen(path, key) {
 onValue(ref(db, '.info/connected'), s => { S.online = !!s.val(); updateConn(); });
 listen(P.employees, 'emps');
 listen(P.requests, 'reqs');
+
+/* ---------- زر تثبيت التطبيق ---------- */
+let installEvt = window.__bip || null;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function drawInstall() { $$('.install-btn').forEach(b => b.classList.toggle('hidden', isStandalone())); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; drawInstall(); });
+window.addEventListener('appinstalled', () => { installEvt = null; drawInstall(); toast('تم تثبيت التطبيق ✔'); });
+H.install = async () => {
+  if (installEvt) {
+    try { installEvt.prompt(); await installEvt.userChoice; } catch (e) { /* تجاهل */ }
+    installEvt = null; return;
+  }
+  const steps = isIOS()
+    ? ['افتح الموقع في متصفح <b>Safari</b> (مش Chrome).', 'دوس على زر المشاركة <b>⬆</b> (المربع اللي فيه سهم).', 'اختار <b>إضافة إلى الشاشة الرئيسية</b>.', 'دوس <b>إضافة</b>.']
+    : ['دوس على النقط التلاتة <b>⋮</b> فوق في المتصفح.', 'اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.', 'دوس <b>تثبيت</b>.'];
+  dialog({ title: '📲 تثبيت التطبيق', html: `<ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol><p class="muted" style="margin-top:8px">هتلاقي أيقونة التطبيق على الشاشة الرئيسية وتفتح زي أي تطبيق.</p>`, buttons: [{ label: 'تمام', value: true, cls: 'btn-primary' }] });
+};
+drawInstall();
+
 drawNav(); drawSideFoot();
 route();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
