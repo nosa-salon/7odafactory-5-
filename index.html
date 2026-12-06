@@ -1,260 +1,48 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>نظام إدارة إجازات العاملين بالمصنع - 2027 (سحابي)</title>
-    <link rel="stylesheet" href="style.css">
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>نظام إجازات المصنع 2027</title>
+  <meta name="theme-color" content="#0b1f33">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleMobileMenu()"></div>
-
+  <div id="app">
     <aside id="sidebar">
-        <div class="logo">إدارة إجازات المصنع (سحابي)</div>
-        <nav>
-            <ul>
-                <li><a onclick="switchView('dashboard'); toggleMobileMenu();" class="active" id="nav-dashboard">لوحة المؤشرات</a></li>
-                <li><a onclick="switchView('apply'); toggleMobileMenu();" id="nav-apply">تقديم طلب إجازة</a></li>
-                <li><a onclick="tryOpenView('supervisor'); toggleMobileMenu();" id="nav-supervisor">طلبات المشرف</a></li>
-                <li><a onclick="tryOpenView('department'); toggleMobileMenu();" id="nav-department">رئيس القسم</a></li>
-                <li><a onclick="tryOpenView('approved'); toggleMobileMenu();" id="nav-approved">الإجازات المعتمدة والمرفوضة</a></li>
-                <li><a onclick="tryOpenView('employees'); toggleMobileMenu();" id="nav-employees">قائمة العاملين</a></li>
-            </ul>
-        </nav>
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"/></svg>
+        </div>
+        <div><b>إجازات المصنع</b><small>نظام 2027 · سحابي</small></div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="side-foot" id="sideFoot"></div>
     </aside>
+    <div class="scrim" id="scrim"></div>
 
-    <div class="main-wrapper">
-        <header>
-            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                <button class="mobile-menu-btn" onclick="toggleMobileMenu()">☰ القائمة</button>
-                <span style="font-size: 0.85rem; color: #16a34a; font-weight: bold;">● متصل بقاعدة البيانات</span>
-            </div>
-            <b id="headerTitle" style="font-size: 0.95rem; margin-top: 5px;">لوحة المؤشرات العامة - ربط سحابي (Firebase)</b>
-        </header>
-        
-        <main>
-            <div id="view-dashboard" class="view active-view">
-                <h2 style="margin-bottom: 20px;">إحصائيات النظام العامة</h2>
-                <div class="cards">
-                    <div class="card"><h3>إجمالي العاملين</h3><div class="num" id="statEmp">0</div></div>
-                    <div class="card"><h3>الطلبات المعلقة</h3><div class="num" id="statPending">0</div></div>
-                    <div class="card"><h3>الإجازات المعتمدة</h3><div class="num" id="statApproved">0</div></div>
-                    <div class="card"><h3>الإجازات المنفذة</h3><div class="num" id="statExecuted">0</div></div>
-                    <div class="card" style="border-top-color: var(--danger);"><h3>الطلبات المرفوضة</h3><div class="num" id="statRejected" style="color: var(--danger);">0</div></div>
-                </div>
-
-                <div class="form-card" style="max-width: 100%; margin-top: 30px;">
-                    <h3>استعلام رصيد وإجازات العامل برقم البصمة</h3>
-                    <div style="display: flex; gap: 10px; max-width: 400px; margin-top: 10px; flex-wrap: wrap;">
-                        <input type="text" id="dashFingerprint" placeholder="مثال: 779">
-                        <button class="btn" onclick="checkDashboardEmployee()">استعلام</button>
-                    </div>
-                    <div id="dashEmpResult" style="display: none; margin-top: 20px; padding: 15px; background: #f8fafc; border-radius: 6px; border: 1px solid var(--border);"></div>
-                </div>
-
-                <h3 style="margin-top: 30px; margin-bottom: 10px;">سجل الإجازات المنفذة نهائياً</h3>
-                <div style="display:flex; gap:10px; max-width:520px; margin:10px 0 15px; flex-wrap:wrap;">
-                    <input type="text" id="executedLeaveSearch" placeholder="ابحث برقم البصمة أو كود العامل" oninput="filterExecutedLeaves()" style="flex:1; min-width:240px;">
-                    <button class="btn" type="button" onclick="filterExecutedLeaves()">بحث</button>
-                    <button class="btn" type="button" onclick="clearExecutedLeaveSearch()" style="background:#64748b;">عرض الكل</button>
-                </div>
-                <div id="executedLeaveSearchInfo" style="display:none; margin-bottom:10px; font-size:0.9rem; color:var(--primary);"></div>
-                <div class="table-box">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>رقم الطلب</th>
-                                <th>اسم العامل</th>
-                                <th>رقم البصمة</th>
-                                <th>نوع الإجازة</th>
-                                <th>الفترة</th>
-                                <th>عدد الأيام</th>
-                                <th>حالة السجل</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dashboardExecutedBody">
-                            <tr><td colspan="7" style="text-align: center; color: #64748b;">جاري تحميل البيانات...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <h3 style="margin-top: 30px; margin-bottom: 10px; color: var(--danger);">سجل الطلبات المرفوضة</h3>
-                <div class="table-box">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>رقم الطلب</th>
-                                <th>اسم العامل</th>
-                                <th>رقم البصمة</th>
-                                <th>نوع الإجازة</th>
-                                <th>الفترة</th>
-                                <th>عدد الأيام</th>
-                                <th>حالة الرفض</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dashboardRejectedBody">
-                            <tr><td colspan="7" style="text-align: center; color: #64748b;">جاري تحميل البيانات...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div id="view-apply" class="view">
-                <div class="form-card" style="max-width: 100%;">
-                    <h2>تقديم طلب إجازة جديد (2027)</h2>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid var(--border);">
-                    <div class="form-group">
-                        <label>رقم بصمة العامل</label>
-                        <input type="text" id="appFingerprint" placeholder="مثال: 779">
-                        <button class="btn" style="margin-top: 10px;" onclick="searchEmployee()">التعرف على العامل</button>
-                    </div>
-                    <div id="employeeInfoBox" style="display:none; margin: 15px 0; padding: 10px; background: #f8fafc; border-radius: 6px; border: 1px solid var(--border);"></div>
-                    <form id="applyForm" style="display:none;" onsubmit="submitVacation(event)">
-                        <div class="form-group">
-                            <label>نوع الإجازة / الإذن</label>
-                            <select id="vacType">
-                                <option value="إجازة عارضة">إجازة عارضة (حد أقصى 7 أيام)</option>
-                                <option value="إجازة سنوية">إجازة سنوية (حد أقصى 5 أيام)</option>
-                                <option value="إجازة اعتيادي">إجازة اعتيادي (من الباقي)</option>
-                                <option value="مرحل">مرحل (من السنة السابقة)</option>
-                                <option value="نصف يوم">نصف يوم (0.5 يوم)</option>
-                                <option value="إذن ساعتين">إذن ساعتين آخر اليوم</option>
-                                <option value="إجازة مرضية">إجازة مرضية</option>
-                                <option value="إجازة زواج">إجازة زواج</option>
-                                <option value="إجازة وفاة">إجازة وفاة</option>
-                            </select>
-                        </div>
-                        <div class="form-group"><label>تاريخ البداية</label><input type="date" id="vacStart" required></div>
-                        <div class="form-group"><label>تاريخ النهاية</label><input type="date" id="vacEnd" required></div>
-                        <div class="form-group"><label>ملاحظات</label><textarea id="vacNotes"></textarea></div>
-                        <button type="submit" class="btn btn-success">إرسال الطلب</button>
-                    </form>
-                </div>
-            </div>
-
-            <div id="view-supervisor" class="view">
-                <h2>مراجعة طلبات المشرف</h2>
-                <div class="table-box">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>رقم الطلب</th>
-                                <th>الاسم</th>
-                                <th>البصمة</th>
-                                <th>النوع</th>
-                                <th>الفترة</th>
-                                <th>عدد الأيام</th>
-                                <th>الحالة</th>
-                                <th>اختر المشرف وأعطِ القرار</th>
-                            </tr>
-                        </thead>
-                        <tbody id="supTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div id="view-department" class="view">
-                <h2>اعتماد رئيس القسم النهائي</h2>
-                <div class="table-box">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>رقم الطلب</th>
-                                <th>الاسم</th>
-                                <th>البصمة</th>
-                                <th>النوع</th>
-                                <th>الفترة</th>
-                                <th>عدد الأيام</th>
-                                <th>الحالة</th>
-                                <th>الإجراء</th>
-                            </tr>
-                        </thead>
-                        <tbody id="deptTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div id="view-approved" class="view">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:15px;">
-                    <h2 style="margin:0;">الإجازات المعتمدة والمرفوضة</h2>
-                    <button class="btn btn-danger" type="button" onclick="resetApprovedRejectedLeaves()">🗑️ تصفير الإجازات المعتمدة والمرفوضة</button>
-                </div>
-                <p style="margin:0 0 15px; color:#b91c1c; font-size:13px;">⚠️ التصفير يحذف الإجازات المعتمدة والمنفذة والمرفوضة فقط، ولا يحذف الطلبات المعلقة.</p>
-                <div class="table-box">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>رقم الطلب</th>
-                                <th>الاسم</th>
-                                <th>النوع</th>
-                                <th>الفترة</th>
-                                <th>عدد الأيام</th>
-                                <th>الحالة</th>
-                                <th>الإجراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody id="approvedTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div id="view-employees" class="view">
-                <h2>قائمة العاملين المسجلين بالمصنع</h2>
-
-                <div class="form-card" style="max-width:100%; margin-bottom:20px;">
-                    <h3 style="margin-top:0;">➕ إضافة عامل جديد</h3>
-                    <p style="color:#64748b; font-size:13px; margin-bottom:15px;">أدخل بيانات العامل يدويًا، وسيتم حفظه سحابيًا وظهوره تلقائيًا في كل الاستعلامات وحسابات الإجازات.</p>
-                    <form id="addEmployeeForm" onsubmit="addNewEmployee(event)">
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px;">
-                            <div class="form-group" style="margin:0;">
-                                <label>اسم العامل</label>
-                                <input type="text" id="newEmployeeName" placeholder="اسم العامل بالكامل" required>
-                            </div>
-                            <div class="form-group" style="margin:0;">
-                                <label>رقم البصمة</label>
-                                <input type="text" id="newEmployeeFingerprint" placeholder="مثال: 2500" required>
-                            </div>
-                            <div class="form-group" style="margin:0;">
-                                <label>القسم</label>
-                                <input type="text" id="newEmployeeDept" placeholder="مثال: مصنع 5" required>
-                            </div>
-                            <div class="form-group" style="margin:0;">
-                                <label>الرصيد الأساسي</label>
-                                <input type="number" id="newEmployeeTotalBalance" min="0" step="0.5" value="0" required>
-                            </div>
-                            <div class="form-group" style="margin:0;">
-                                <label>الإجازات المرحلة</label>
-                                <input type="number" id="newEmployeeCarriedBalance" min="0" step="0.5" value="0" required>
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-success" style="margin-top:15px;">حفظ العامل الجديد</button>
-                    </form>
-                </div>
-
-                <div class="form-card" style="max-width:100%; margin-bottom:20px;">
-                    <h3 style="margin-top:0;">🔎 البحث في قائمة العاملين</h3>
-                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <input type="text" id="employeeListSearch" placeholder="ابحث برقم البصمة أو كود العامل أو الاسم أو القسم" oninput="filterEmployeeList()" style="flex:1; min-width:260px;">
-                        <button class="btn" type="button" onclick="filterEmployeeList()">بحث</button>
-                        <button class="btn" type="button" onclick="clearEmployeeListSearch()" style="background:#64748b;">عرض الكل</button>
-                    </div>
-                    <div id="employeeListSearchInfo" style="display:none; margin-top:10px; font-size:.9rem; color:var(--primary);"></div>
-                </div>
-
-                <div class="table-box">
-                    <table>
-                        <thead><tr><th>رقم البصمة / الكود</th><th>اسم العامل</th><th>القسم</th><th>الرصيد الأساسي (تعديل يدوي)</th><th>إجازات مرحلة</th><th>الإجراءات</th></tr></thead>
-                        <tbody id="empTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </main>
+    <div class="main">
+      <header class="topbar">
+        <button class="menu-btn" id="menuBtn" aria-label="القائمة">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <h1 id="pageTitle">لوحة المؤشرات</h1>
+        <div class="conn" id="conn"><i></i><span>جاري الاتصال…</span></div>
+      </header>
+      <main id="main"></main>
     </div>
+  </div>
 
-    <!-- سكربت Firebase والربط السحابي -->
-    <script type="module" src="script.js"></script>
+  <div id="modal-root"></div>
+  <div id="toasts"></div>
+  <div id="print-sheet"></div>
 
+  <script type="module" src="app.js"></script>
 </body>
 </html>
