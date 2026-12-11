@@ -255,13 +255,14 @@ VIEWS.dashboard = {
 function empSummary(emp) {
   const mine = S.reqs.filter(r => norm(r.fingerprint) === norm(emp.fingerprint));
   const done = mine.filter(r => r.status === ST.DONE);
-  const by = {}, cnt = { leaves: 0, half: 0, permits: 0, missions: 0 }; let total = 0;
+  const by = {}, cnt = { leaves: 0, half: 0, permits: 0, missions: 0, unpaid: 0, unpaidDays: 0 }; let total = 0;
   done.forEach(r => {
     const t = r.type || 'أخرى'; by[t] = by[t] || { c: 0, d: 0 }; by[t].c++; by[t].d += num(r.daysCount); total += num(r.daysCount);
     if (C.halfDayTypes.includes(t)) cnt.half++;
     else if (C.permitTypes.includes(t)) cnt.permits++;
     else if (t === 'مأمورية') cnt.missions++;
     else cnt.leaves++;
+    if (t === 'إجازة بالخصم') { cnt.unpaid++; cnt.unpaidDays += num(r.daysCount); }
   });
   const open = mine.filter(r => isPending(r) || r.status === ST.APPROVED).length;
   return { done, by, total, cnt, open };
@@ -286,10 +287,10 @@ function renderLookup() {
       <div class="tile"><span>إجمالي الأيام المنفذة</span><b>${fmt(total)} يوم</b></div>
     </div>
     <div class="stat-tiles">
-      <div class="tile sm"><span>إجازات</span><b>${cnt.leaves}</b></div>
       <div class="tile sm"><span>نصف يوم</span><b>${cnt.half}</b></div>
       <div class="tile sm"><span>أذونات</span><b>${cnt.permits}</b><small class="muted">هذا الشهر: ${permitsInMonth(e.fingerprint, monthOf(todayISO()), null)}</small></div>
       <div class="tile sm"><span>مأموريات</span><b>${cnt.missions}</b></div>
+      <div class="tile sm"><span>إجازات بالخصم</span><b>${cnt.unpaid}</b>${cnt.unpaid ? `<small class="muted">${fmt(cnt.unpaidDays)} يوم</small>` : ''}</div>
     </div>
     ${open ? `<div class="muted" style="margin-bottom:8px">⏳ عنده <b>${open}</b> طلب قيد الإجراء (لسه مش منفذ).</div>` : ''}
     <div class="pill-list">${pills}</div>
