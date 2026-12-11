@@ -56,6 +56,7 @@ const F = {
   ex: { q: '', type: '', month: '', limit: 100 },
   rec: { filter: 'all', q: '', limit: 150 },
   empQ: '', supPick: {},
+  queue: (() => { try { return JSON.parse(localStorage.getItem('printQueue') || '[]'); } catch (e) { return []; } })(),
   cal: { y: new Date().getFullYear(), m: new Date().getMonth(), sel: todayISO() }
 };
 
@@ -76,12 +77,16 @@ const deductKind = type => C.noDeductTypes.includes(type) ? null : (type === 'م
 const nowAr = ts => new Date(ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
 
 function computeDays(type, start, end) {
-  if (type === 'نصف يوم') return 0.5;
-  if (type === 'إذن ساعتين') return 0;
+  if (C.halfDayTypes.includes(type)) return 0.5;
+  if (C.permitTypes.includes(type) || type === 'مأمورية') return 0;
   if (!start || !end) return null;
   const d = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
   return d >= 1 ? d : null;
 }
+const monthOf = d => String(d || '').slice(0, 7);
+// عدد أذونات العامل في الشهر (المعتمدة والمنفذة + الطلب نفسه لو متحدد بمفتاحه)
+const permitsInMonth = (fp, month, selfKey) => S.reqs.filter(r => norm(r.fingerprint) === norm(fp) && C.permitTypes.includes(r.type) && monthOf(r.start) === month && (r.key === selfKey || r.status === ST.DONE || r.status === ST.APPROVED)).length;
+const monthLabel = m => { const [y, mo] = String(m).split('-'); return `<bdi dir="ltr">${mo} / ${y}</bdi>`; };
 function* eachDay(s, e, cap = 62) {
   let t = Date.parse(s); const end = Date.parse(e);
   if (isNaN(t) || isNaN(end)) return;
@@ -248,28 +253,47 @@ VIEWS.dashboard = {
   }
 };
 function empSummary(emp) {
-  const done = S.reqs.filter(r => norm(r.fingerprint) === norm(emp.fingerprint) && r.status === ST.DONE);
-  const by = {}; let total = 0;
-  done.forEach(r => { const t = r.type || 'أخرى'; by[t] = by[t] || { c: 0, d: 0 }; by[t].c++; by[t].d += num(r.daysCount); total += num(r.daysCount); });
-  return { done, by, total };
+  const mine = S.reqs.filter(r => norm(r.fingerprint) === norm(emp.fingerprint));
+  const done = mine.filter(r => r.status === ST.DONE);
+  const by = {}, cnt = { leaves: 0, half: 0, permits: 0, missions: 0 }; let total = 0;
+  done.forEach(r => {
+    const t = r.type || 'أخرى'; by[t] = by[t] || { c: 0, d: 0 }; by[t].c++; by[t].d += num(r.daysCount); total += num(r.daysCount);
+    if (C.halfDayTypes.includes(t)) cnt.half++;
+    else if (C.permitTypes.includes(t)) cnt.permits++;
+    else if (t === 'مأمورية') cnt.missions++;
+    else cnt.leaves++;
+  });
+  const open = mine.filter(r => isPending(r) || r.status === ST.APPROVED).length;
+  return { done, by, total, cnt, open };
 }
 function renderLookup() {
   const out = $('#lookupOut'); if (!out) return;
   if (!F.lookupFp) { out.innerHTML = ''; return; }
   const e = findEmp(F.lookupFp);
   if (!e) { out.innerHTML = `<div class="form-error">رقم البصمة غير موجود في النظام</div>`; return; }
-  const { by, total } = empSummary(e);
-  const pills = Object.entries(by).map(([t, v]) => `<div class="pill"><b>${esc(t)}:</b> ${fmt(v.d)} يوم (${v.c} مرة)</div>`).join('')
-    || `<div class="muted">لا توجد إجازات منفذة مسجلة لهذا العامل.</div>`;
+  const { done, by, total, cnt, open } = empSummary(e);
+  const pills = Object.entries(by).sort((x, y) => y[1].d - x[1].d || y[1].c - x[1].c)
+    .map(([t, v]) => `<div class="pill"><b>${esc(t)}:</b> ${C.nonLeaveTypes.includes(t) ? `${v.c} مرة` : `${fmt(v.d)} يوم (${v.c} مرة)`}</div>`).join('')
+    || `<div class="muted">لا توجد عمليات منفذة مسجلة لهذا العامل.</div>`;
+  const sorted = done.slice().sort(byStartDesc), shown = F.lookupAll ? sorted : sorted.slice(0, 8);
+  const rows = shown.map(r => `<div class="mini-row"><bdi>${esc(r.start)}${r.end !== r.start ? ' ← ' + esc(r.end) : ''}</bdi><span>${esc(r.type)}${r.subType ? ' (' + esc(r.subType) + ')' : ''}</span><b>${C.nonLeaveTypes.includes(r.type) ? '—' : fmt(r.daysCount) + ' يوم'}</b></div>`).join('');
   out.innerHTML = `
     <h3 style="margin-top:16px">${esc(e.name)}</h3>
     <div class="muted">بصمة <bdi>${esc(e.fingerprint)}</bdi> · ${esc(e.dept)}</div>
     <div class="stat-tiles">
       <div class="tile g"><span>الرصيد الأساسي المتبقي</span><b>${fmt(e.totalBalance)} يوم</b></div>
       <div class="tile t"><span>الرصيد المرحل المتبقي</span><b>${fmt(e.carriedBalance)} يوم</b></div>
-      <div class="tile"><span>إجمالي المنفذ</span><b>${fmt(total)} يوم</b></div>
+      <div class="tile"><span>إجمالي الأيام المنفذة</span><b>${fmt(total)} يوم</b></div>
     </div>
+    <div class="stat-tiles">
+      <div class="tile sm"><span>إجازات</span><b>${cnt.leaves}</b></div>
+      <div class="tile sm"><span>نصف يوم</span><b>${cnt.half}</b></div>
+      <div class="tile sm"><span>أذونات</span><b>${cnt.permits}</b><small class="muted">هذا الشهر: ${permitsInMonth(e.fingerprint, monthOf(todayISO()), null)}</small></div>
+      <div class="tile sm"><span>مأموريات</span><b>${cnt.missions}</b></div>
+    </div>
+    ${open ? `<div class="muted" style="margin-bottom:8px">⏳ عنده <b>${open}</b> طلب قيد الإجراء (لسه مش منفذ).</div>` : ''}
     <div class="pill-list">${pills}</div>
+    ${sorted.length ? `<h4 style="margin:16px 0 6px">آخر العمليات</h4><div class="mini-list">${rows}</div>${!F.lookupAll && sorted.length > 8 ? `<div class="row" style="margin-top:8px"><button class="btn btn-ghost btn-sm" data-act="lookupMore">عرض الكل (${sorted.length})</button></div>` : ''}` : ''}
     <div class="row" style="margin-top:14px"><button class="btn btn-ghost btn-sm" data-act="statement" data-fp="${esc(e.fingerprint)}">🖨 طباعة كشف الحساب</button></div>`;
 }
 function renderCharts() {
@@ -305,14 +329,15 @@ function renderExecuted() {
 }
 function printStatement(fp) {
   const e = findEmp(fp); if (!e) return;
-  const { done, by, total } = empSummary(e);
+  const { done, by, total, cnt } = empSummary(e);
   const rows = done.slice().sort((a, b) => cmpStr(a.start, b.start));
   $('#print-sheet').innerHTML = `
     <h1>كشف حساب إجازات — 2027</h1>
     <div class="meta"><span><b>الاسم:</b> ${esc(e.name)}</span><span><b>البصمة:</b> ${esc(e.fingerprint)}</span><span><b>القسم:</b> ${esc(e.dept)}</span><span><b>تاريخ الطباعة:</b> ${todayISO()}</span></div>
     <div class="meta"><span><b>الرصيد الأساسي المتبقي:</b> ${fmt(e.totalBalance)} يوم</span><span><b>الرصيد المرحل المتبقي:</b> ${fmt(e.carriedBalance)} يوم</span><span><b>إجمالي المنفذ:</b> ${fmt(total)} يوم</span></div>
+    <div class="meta"><span><b>إجازات:</b> ${cnt.leaves}</span><span><b>نصف يوم:</b> ${cnt.half}</span><span><b>أذونات:</b> ${cnt.permits}</span><span><b>مأموريات:</b> ${cnt.missions}</span></div>
     <table><thead><tr><th>#</th><th>رقم الطلب</th><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th><th>المشرف</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.type)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${fmt(r.daysCount)}</td><td>${esc(r.supervisorName)}</td></tr>`).join('') || '<tr><td colspan="7">لا توجد إجازات منفذة</td></tr>'}</tbody></table>
+      rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.type)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${C.nonLeaveTypes.includes(r.type) ? '—' : fmt(r.daysCount)}</td><td>${esc(r.supervisorName)}</td></tr>`).join('') || '<tr><td colspan="7">لا توجد إجازات منفذة</td></tr>'}</tbody></table>
     <div class="sign"><span>توقيع العامل: ................</span><span>توقيع المشرف: ................</span><span>اعتماد رئيس القسم: ................</span></div>`;
   document.body.classList.add('print-statement');
   const done_ = () => { document.body.classList.remove('print-statement'); window.removeEventListener('afterprint', done_); };
@@ -334,6 +359,11 @@ VIEWS.apply = {
         <div id="appInfo"></div>
         <form id="leaveForm" class="hidden" style="margin-top:16px">
           <div class="field"><label for="vacType">نوع الإجازة / الإذن</label><select id="vacType">${typeOptions()}</select></div>
+          <div class="form-grid hidden" id="extraRow">
+            <div class="field"><label for="subKind" id="subLabel">النوع</label><select id="subKind"></select></div>
+            <div class="field" id="timeFromWrap"><label for="fromTime">من الساعة (اختياري)</label><input type="time" id="fromTime"></div>
+            <div class="field" id="timeToWrap"><label for="toTime">إلى الساعة (اختياري)</label><input type="time" id="toTime"></div>
+          </div>
           <div class="form-grid">
             <div class="field"><label for="vacStart">تاريخ البداية</label><input type="date" id="vacStart" required></div>
             <div class="field"><label for="vacEnd">تاريخ النهاية</label><input type="date" id="vacEnd" required></div>
@@ -360,6 +390,23 @@ function renderApplyInfo() {
   form.classList.remove('hidden');
   updateDaysPreview();
 }
+const SUBS = { permit: ['تأخير', 'انصراف'], mission: ['صباحية', 'مسائية', 'يوم كامل', 'أثناء اليوم'] };
+const extraKind = type => C.permitTypes.includes(type) ? 'permit' : type === 'مأمورية' ? 'mission' : null;
+function syncExtra() {
+  const k = extraKind($('#vacType').value), row = $('#extraRow');
+  row.classList.toggle('hidden', !k);
+  if (!k) return;
+  const sel = $('#subKind'), type = $('#vacType').value;
+  if (sel.dataset.t !== type) {
+    sel.innerHTML = SUBS[k].map(s => `<option>${esc(s)}</option>`).join('');
+    sel.dataset.t = type;
+    if (k === 'permit') sel.value = type === 'إذن صباحي' ? 'تأخير' : 'انصراف';
+  }
+  $('#subLabel').textContent = k === 'permit' ? 'نوع الإذن' : 'نوع المأمورية';
+  const noTime = C.noTimeTypes.includes(type);
+  $('#timeFromWrap').classList.toggle('hidden', noTime); $('#timeToWrap').classList.toggle('hidden', noTime);
+  if (noTime) { $('#fromTime').value = ''; $('#toTime').value = ''; }
+}
 function syncSingleDay() {
   const type = $('#vacType').value, single = C.singleDayTypes.includes(type);
   const end = $('#vacEnd');
@@ -368,12 +415,13 @@ function syncSingleDay() {
 }
 function updateDaysPreview() {
   const box = $('#daysPreview'); if (!box) return;
-  syncSingleDay();
+  syncSingleDay(); syncExtra();
   const e = findEmp(F.appFp); if (!e) return;
   const type = $('#vacType').value, days = computeDays(type, $('#vacStart').value, $('#vacEnd').value);
   if (days === null) { box.innerHTML = `<span>عدد الأيام</span><b>—</b>`; return; }
   const kind = deductKind(type);
-  const after = kind ? ` · المتبقي بعد الخصم: <b>${fmt(num(e[kind]) - days)}</b> يوم` : ' · لا يُخصم من الرصيد';
+  const left = kind ? num(e[kind]) - days : 0;
+  const after = kind ? ` · الرصيد المتبقي بعد التنفيذ: <b class="${left < 0 ? 'neg' : 'pos'}">${fmt(left)}</b> يوم${kind === 'carriedBalance' ? ' (مرحل)' : ''}` : (C.permitTypes.includes(type) ? ` · أذونات الشهر ${monthLabel(monthOf($('#vacStart').value) || monthOf(todayISO()))} (مع هذا الإذن): <b>${permitsInMonth(e.fingerprint, monthOf($('#vacStart').value) || monthOf(todayISO()), null) + 1}</b>` : ` · لا يُخصم من الرصيد (الأساسي الحالي: <b>${fmt(e.totalBalance)}</b> يوم)`);
   box.innerHTML = `<span>عدد الأيام</span><b>${fmt(days)}</b><small class="muted">${after}</small>`;
 }
 async function submitLeave() {
@@ -396,7 +444,7 @@ async function submitLeave() {
   }
   const mx = C.maxDaysWarn[type];
   if (mx && days > mx) warns.push(`${type}: الحد الأقصى المعتاد ${mx} أيام والمطلوب ${fmt(days)}.`);
-  const clash = S.reqs.find(r => norm(r.fingerprint) === norm(emp.fingerprint) && !isRej(r) && r.start <= end && r.end >= start);
+  const clash = C.nonLeaveTypes.includes(type) ? null : S.reqs.find(r => norm(r.fingerprint) === norm(emp.fingerprint) && !isRej(r) && !C.nonLeaveTypes.includes(r.type) && r.start <= end && r.end >= start);
   if (clash) warns.push(`يوجد طلب آخر لنفس العامل في فترة متداخلة (${clash.id}: ${clash.start} → ${clash.end}، ${clash.type}).`);
   if (warns.length && !(await confirmBox(warns.join('\n\n') + '\n\nهل تريد إرسال الطلب رغم ذلك؟', { okLabel: 'إرسال رغم ذلك', title: 'تنبيه' }))) return;
 
@@ -408,6 +456,13 @@ async function submitLeave() {
     supervisorName: status === ST.HEAD ? `مباشر (استثناء الكود ${emp.fingerprint})` : '-', createdAt: Date.now()
   };
   if (notes) req.notes = notes;
+  const xk = extraKind(type);
+  if (xk) {
+    req.subType = $('#subKind').value;
+    const ft = $('#fromTime').value, tt = $('#toTime').value;
+    if (ft && !C.noTimeTypes.includes(type)) req.fromTime = ft;
+    if (tt && !C.noTimeTypes.includes(type)) req.toTime = tt;
+  }
   const key = push(ref(db, P.requests)).key;
   const ok = await act(() => set(ref(db, `${P.requests}/${key}`), req));
   btn.disabled = false;
@@ -423,7 +478,7 @@ VIEWS.calendar = {
   update() {
     if (!isLoaded()) { $('#calBody').innerHTML = loading(); return; }
     const { y, m } = F.cal, map = new Map();
-    S.reqs.filter(r => (r.status === ST.DONE || r.status === ST.APPROVED) && r.type !== 'إذن ساعتين').forEach(r => {
+    S.reqs.filter(r => (r.status === ST.DONE || r.status === ST.APPROVED) && !C.nonLeaveTypes.includes(r.type)).forEach(r => {
       for (const d of eachDay(r.start, r.end)) { const a = map.get(d) || []; a.push(r); map.set(d, a); }
     });
     const first = new Date(Date.UTC(y, m, 1)), dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -507,6 +562,7 @@ VIEWS.records = {
           <div><h2>الإجازات المعتمدة والمنفذة والمرفوضة</h2><div class="sub">تنفيذ الإجازة بيخصم من الرصيد. حذف إجازة منفذة بيرجّع الرصيد تلقائيًا.</div></div>
           <button class="btn btn-ghost btn-sm" data-act="recCsv">⬇ تصدير Excel</button>
         </div>
+        <div id="queueBar"></div>
         <div class="row" style="margin-bottom:12px"><div class="chips" id="recChips"></div><input id="recQ" class="grow" placeholder="ابحث بالاسم / البصمة / رقم الطلب" value="${esc(F.rec.q)}"></div>
         <div id="recTable"></div>
       </div>
@@ -522,12 +578,14 @@ VIEWS.records = {
     const cnt = { all: all.length, approved: all.filter(r => r.status === ST.APPROVED).length, done: all.filter(r => r.status === ST.DONE).length, rejected: all.filter(isRej).length };
     const labels = { all: 'الكل', approved: 'بانتظار التنفيذ', done: 'منفذة', rejected: 'مرفوضة' };
     $('#recChips').innerHTML = Object.keys(labels).map(k => `<button class="chip${F.rec.filter === k ? ' on' : ''}" data-act="recFilter" data-v="${k}">${labels[k]} (${cnt[k]})</button>`).join('');
+    drawQueueBar();
     const rows = recList(), shown = rows.slice(0, F.rec.limit);
     $('#recTable').innerHTML = table([
       { h: 'رقم الطلب', f: r => esc(r.id) }, { h: 'الاسم', f: r => esc(r.name) }, { h: 'البصمة', f: r => esc(r.fingerprint) },
       { h: 'النوع', f: r => esc(r.type) }, { h: 'الفترة', f: period }, { h: 'الأيام', f: r => `<b>${fmt(r.daysCount)}</b>` },
       { h: 'الحالة', f: r => badge(r.status) }, { h: 'ملاحظات', f: r => esc(r.notes || '—') },
-      { h: 'الإجراءات', cls: 'act', f: r => `<div class="cell-actions">${r.status === ST.APPROVED ? `<button class="btn btn-ok btn-sm" data-act="exec" data-key="${esc(r.key)}">تنفيذ وخصم</button>` : ''}<button class="btn btn-bad btn-sm" data-act="del" data-key="${esc(r.key)}">حذف</button></div>` }
+      { h: 'الإجراءات', cls: 'act', f: r => `<div class="cell-actions">${r.status === ST.APPROVED ? `<button class="btn btn-ok btn-sm" data-act="exec" data-key="${esc(r.key)}">تنفيذ وخصم</button>` : ''}${
+        (r.status === ST.APPROVED || r.status === ST.DONE) ? `<button class="btn btn-ghost btn-sm" data-act="printOne" data-key="${esc(r.key)}">🖨 طباعة</button><button class="btn btn-ghost btn-sm" data-act="queueToggle" data-key="${esc(r.key)}">${F.queue.includes(r.key) ? '✔ في الورقة' : '➕ للورقة'}</button>` : ''}<button class="btn btn-bad btn-sm" data-act="del" data-key="${esc(r.key)}">حذف</button></div>` }
     ], shown, 'لا توجد سجلات') + (rows.length > shown.length ? `<div class="row" style="justify-content:center;margin-top:12px"><button class="btn btn-ghost" data-act="recMore">عرض المزيد (${rows.length - shown.length})</button></div>` : '');
   }
 };
@@ -549,6 +607,7 @@ async function executeReq(key) {
   }
   const what = needs ? `سيتم خصم ${fmt(days)} يوم من ${kind === 'carriedBalance' ? 'الرصيد المرحل' : 'الرصيد الأساسي'} (الرصيد الحالي ${fmt(emp[kind])}).` : 'لا يُخصم من أي رصيد.';
   if (!(await confirmBox(`تنفيذ إجازة ${r.name} (${r.id})؟\n${what}`, { okLabel: 'تنفيذ' }))) return;
+  let after = null;
   await act(async () => {
     const rr = ref(db, `${P.requests}/${key}`);
     const t1 = await runTransaction(rr, cur => {
@@ -556,12 +615,116 @@ async function executeReq(key) {
       if (cur.status === ST.APPROVED) { cur.status = ST.DONE; cur.executedAt = Date.now(); return cur; }
     });
     if (!t1.committed || t1.snapshot.val()?.status !== ST.DONE) throw new Error('حالة الطلب اتغيرت، حدّث الصفحة وحاول تاني');
+    let t2snapshotValue = null;
     if (needs) {
       const t2 = await runTransaction(ref(db, `${P.employees}/${emp.key}/${kind}`), cur => { const b = Number(cur) || 0; if (b < days) return; return b - days; });
       if (!t2.committed) { await update(rr, { status: ST.APPROVED, executedAt: null }); throw new Error('الرصيد لا يكفي للخصم'); }
+      t2snapshotValue = t2.snapshot.val();
     }
+    // نحفظ الرصيد بعد هذه الإجازة عشان يتطبع على الورقة حتى لو الطباعة اتأخرت
+    const bal = { totalBalance: num(emp?.totalBalance), carriedBalance: num(emp?.carriedBalance) };
+    if (needs) bal[kind] = Number(t2snapshotValue) || 0;
+    after = bal;
+    if (C.permitTypes.includes(r.type)) {
+      after = { permMonth: permitsInMonth(r.fingerprint, monthOf(r.start), key), month: monthOf(r.start) };
+      try { await update(rr, { permMonth: after.permMonth }); } catch (e) { /* مش حرج */ }
+    } else if (emp && r.type !== 'مأمورية') { try { await update(rr, { balTotal: bal.totalBalance, balCarried: bal.carriedBalance }); } catch (e) { /* مش حرج */ } }
     audit('execute', { ref: r.id, emp: r.name, detail: needs ? `-${fmt(days)} من ${kind}` : 'بدون خصم' });
-  }, 'تم التنفيذ وتحديث الرصيد');
+  }, 'تم التنفيذ وتحديث الرصيد').then(async ok => {
+    if (!ok) return;
+    const c = await dialog({
+      title: '✔ تم تنفيذ الإجازة', dismissible: true,
+      html: `<p>${esc(r.name)} — ${esc(r.type)}</p>${after && after.permMonth !== undefined ? `<div class="stat-tiles"><div class="tile t"><span>أذونات الشهر ${monthLabel(after.month)}</span><b>${after.permMonth} إذن</b></div></div>` : (after && r.type !== 'مأمورية' ? `<div class="stat-tiles"><div class="tile g"><span>الرصيد الأساسي المتبقي</span><b>${fmt(after.totalBalance)} يوم</b></div><div class="tile t"><span>الرصيد المرحل المتبقي</span><b>${fmt(after.carriedBalance)} يوم</b></div></div>` : '')}<p class="muted" style="margin-top:6px">تحب تطبع نموذج الإجازة؟ (ممكن تضيفه لورقة الطباعة وتطبع إجازتين في ورقة واحدة)</p>`,
+      buttons: [{ label: '🖨 طباعة الآن', value: 'now', cls: 'btn-primary' }, { label: '➕ أضف لورقة الطباعة', value: 'queue', cls: 'btn-ghost' }, { label: 'لاحقًا', value: null, cls: 'btn-ghost' }]
+    });
+    if (c === 'now') printForms([key]);
+    else if (c === 'queue') queueAdd(key);
+  });
+}
+
+/* ---------- طابور الطباعة ونموذج الورقة ---------- */
+const saveQueue = () => { try { localStorage.setItem('printQueue', JSON.stringify(F.queue)); } catch (e) { /* تجاهل */ } };
+function queueAdd(key) {
+  if (!F.queue.includes(key)) F.queue.push(key);
+  saveQueue(); drawQueueBar(); toast(`أضيفت لورقة الطباعة (${F.queue.length})`);
+  if (VIEWS.records.mounted) VIEWS.records.update();
+}
+function queueToggle(key) {
+  F.queue = F.queue.includes(key) ? F.queue.filter(k => k !== key) : [...F.queue, key];
+  saveQueue(); VIEWS.records.update();
+}
+function drawQueueBar() {
+  const box = $('#queueBar'); if (!box) return;
+  F.queue = F.queue.filter(k => S.reqs.some(r => r.key === k));
+  const n = F.queue.length;
+  box.innerHTML = n ? `<div class="queue-bar"><span>🖨 ورقة الطباعة: <b>${n}</b> نموذج (${Math.ceil(n / 2)} ورقة A4)</span><span class="row"><button class="btn btn-primary btn-sm" data-act="printQueue">طباعة الورقة</button><button class="btn btn-ghost btn-sm" data-act="queueClear">تفريغ</button></span></div>` : '';
+}
+const ymd = s => { const [y, m, d] = String(s || '').split('-'); return y && m && d ? `<bdi dir="ltr">${d} / ${m} / ${y}</bdi>` : ''; };
+function bayanText(r) {
+  const spec = C.formMap[r.type] || {};
+  let t = spec.bayan || r.type || '';
+  if (r.type === 'مأمورية' && r.subType) t += ' ' + r.subType;
+  if (C.permitTypes.includes(r.type) && r.subType) t += ' (' + r.subType + ')';
+  const d = num(r.daysCount);
+  if (d > 1) t += ` (${fmt(d)} أيام)`;
+  if (r.notes) t += ' — ' + String(r.notes).slice(0, 70);
+  return t;
+}
+function leaveFormHTML(r) {
+  const emp = findEmp(r.fingerprint), spec = C.formMap[r.type] || {};
+  const permit = C.permitTypes.includes(r.type) ? (r.subType || 'انصراف') : null;
+  const mission = r.type === 'مأمورية' ? (r.subType || '') : null;
+  const ck = (label, on) => `<span class="lf-ck"><i${on ? ' class="on"' : ''}></i><em>${esc(label)}</em></span>`;
+  const fld = (label, val) => `<div class="lf-row"><b>${label}</b><u>:</u><span class="lf-val">${val}</span></div>`;
+  const row1 = ['اعتيادية', 'عارضة', 'سنوية', 'مرضى', 'زواج', 'وضع'], row2 = ['نصف يوم', 'بالخصم', 'نصف يوم بالخصم', 'وفاة', 'امتحانات', 'حج'];
+  const t = x => x ? `<bdi dir="ltr">${esc(x)}</bdi>` : '';
+  const hasSnap = r.balTotal !== undefined && r.balCarried !== undefined;
+  const isPermitType = C.permitTypes.includes(r.type), isMission = r.type === 'مأمورية';
+  let bal = null, balLabel = '';
+  if (isPermitType || isMission) { /* لا رصيد: الإذن بيعرض عدد الأذونات، والمأمورية مفيهاش مربع */ }
+  else if (hasSnap) { bal = { t: num(r.balTotal), c: num(r.balCarried) }; balLabel = 'الرصيد بعد هذه الإجازة'; }
+  else if (emp) {
+    bal = { t: num(emp.totalBalance), c: num(emp.carriedBalance) };
+    const k = deductKind(r.type), d = num(r.daysCount);
+    if (r.status === ST.APPROVED) { if (k && d > 0) { if (k === 'carriedBalance') bal.c -= d; else bal.t -= d; } balLabel = 'الرصيد المتوقع بعد الخصم'; }
+    else balLabel = 'الرصيد الحالي';
+  }
+  const missionTimes = mission === 'أثناء اليوم' || (mission && (r.fromTime || r.toTime));
+  return `<div class="lf">
+    <div class="lf-top">
+      <div class="lf-title">( نوع الطلب )</div>
+      ${bal ? `<div class="lf-bal"><small>${balLabel}</small><div><b>أساسي :</b> ${fmt(bal.t)} يوم</div><div><b>مرحل :</b> ${fmt(bal.c)} يوم</div></div>` : ''}
+      ${isPermitType ? `<div class="lf-bal"><small>الأذونات في شهر ${monthLabel(monthOf(r.start))}</small><div><b>العدد :</b> ${r.permMonth !== undefined ? num(r.permMonth) : permitsInMonth(r.fingerprint, monthOf(r.start), r.key)} إذن</div></div>` : ''}
+      <div class="lf-brand"><div class="lf-logo">ACROW</div><div class="lf-logo-sub">Formwork Technology</div><div class="lf-hr">شئون العاملين</div></div>
+      <div class="lf-fields">${fld('الاسم', esc(r.name))}${fld('الإدارة', esc(C.form.management))}${fld('القسم', esc(emp?.dept || C.form.section))}${fld('الرقم الثابت', esc(r.fingerprint))}</div>
+    </div>
+    <div class="lf-grid"><span class="lf-sec">الأجازات :</span>${row1.map(l => ck(l, spec.box === l)).join('')}
+      <span></span>${row2.map(l => ck(l, spec.box === l)).join('')}</div>
+    <div class="lf-line"></div>
+    <div class="lf-mission"><span class="lf-sec">مأمورية</span>${['صباحية', 'مسائية', 'يوم كامل', 'أثناء اليوم'].map(l => ck(l, mission === l)).join('')}
+      <span class="lf-fill">من : <span class="lf-dots">${missionTimes ? t(r.fromTime) : ''}</span> إلى : <span class="lf-dots">${missionTimes ? t(r.toTime) : ''}</span></span></div>
+    <div class="lf-line"></div>
+    <div class="lf-permit"><span class="lf-sec">إذن :</span>${['تأخير', 'انصراف'].map(l => ck(l, permit === l)).join('')}</div>
+    <div class="lf-hours"><span>من الساعة : <span class="lf-dots">${permit && !C.noTimeTypes.includes(r.type) ? t(r.fromTime) : ''}</span></span><span>إلى الساعة : <span class="lf-dots">${permit && !C.noTimeTypes.includes(r.type) ? t(r.toTime) : ''}</span></span></div>
+    <div class="lf-dates"><span><b>التاريخ من :</b> <span class="lf-dots lf-wide">${ymd(r.start)}</span></span><span><b>إلى :</b> <span class="lf-dots lf-wide">${ymd(r.end)}</span></span></div>
+    ${fld('البيان', esc(bayanText(r)))}
+    ${fld('القائم بعمله أثناء الأجازة', '')}
+    ${fld('وظيفته', '')}
+    <div class="lf-sign"><div><b>توقيع الموظف</b><br><span class="lf-small">تحريرا في : ${ymd(todayISO())}</span></div><div><b>التوقيع :</b> ........................</div><div><b>اعتماد المدير المسئول</b></div></div>
+  </div>`;
+}
+function printForms(keys, fromQueue = false) {
+  const list = keys.map(k => S.reqs.find(r => r.key === k)).filter(Boolean);
+  if (!list.length) return toast('مفيش نماذج للطباعة', 'err');
+  const pages = []; for (let i = 0; i < list.length; i += 2) pages.push(list.slice(i, i + 2));
+  $('#print-sheet').innerHTML = pages.map(p => `<div class="sheet">${leaveFormHTML(p[0])}<div class="cut">✂</div>${p[1] ? leaveFormHTML(p[1]) : '<div class="lf"></div>'}</div>`).join('');
+  document.body.classList.add('print-forms');
+  const done = async () => {
+    document.body.classList.remove('print-forms'); window.removeEventListener('afterprint', done);
+    if (fromQueue && await confirmBox('الورقة اتطبعت؟ أفرّغ ورقة الطباعة؟', { okLabel: 'أيوه، فرّغ', title: 'ورقة الطباعة' })) { F.queue = []; saveQueue(); VIEWS.records.update(); }
+  };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 80);
 }
 async function deleteReq(key) {
   const r = S.reqs.find(x => x.key === key); if (!r) return;
@@ -796,6 +959,11 @@ const scheduleRender = (() => { let raf = 0; return () => { if (raf) return; raf
 const H = {
   logout: async () => { await signOut(auth); S.role = null; toast('تم تسجيل الخروج'); if (!can(S.view)) location.hash = '#dashboard'; else { drawNav(); drawSideFoot(); } },
   statement: t => printStatement(t.dataset.fp),
+  lookupMore: () => { F.lookupAll = true; renderLookup(); },
+  printOne: t => printForms([t.dataset.key]),
+  queueToggle: t => queueToggle(t.dataset.key),
+  printQueue: () => printForms(F.queue, true),
+  queueClear: () => { F.queue = []; saveQueue(); VIEWS.records.update(); },
   exCsv: () => downloadCSV(`executed-leaves-${todayISO()}.csv`, [REQ_CSV_HEAD, ...executedList().map(reqCSVRow)]),
   exClear: () => { F.ex = { q: '', type: '', month: '', limit: 100 }; $('#exQ').value = ''; $('#exType').value = ''; $('#exMonth').value = ''; renderExecuted(); },
   exMore: () => { F.ex.limit += 100; renderExecuted(); },
@@ -821,7 +989,7 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => {
   e.preventDefault();
   ({
-    lookupForm: () => { F.lookupFp = norm($('#lookupFp').value); renderLookup(); },
+    lookupForm: () => { F.lookupFp = norm($('#lookupFp').value); F.lookupAll = false; renderLookup(); },
     fpForm: () => { F.appFp = norm($('#appFp').value); $('#appInfo').innerHTML = ''; renderApplyInfo(); },
     leaveForm: submitLeave,
     addEmpForm: addEmployee
