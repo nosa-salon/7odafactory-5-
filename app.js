@@ -290,7 +290,7 @@ function renderLookup() {
       <div class="tile sm"><span>نصف يوم</span><b>${cnt.half}</b></div>
       <div class="tile sm"><span>أذونات</span><b>${cnt.permits}</b><small class="muted">هذا الشهر: ${permitsInMonth(e.fingerprint, monthOf(todayISO()), null)}</small></div>
       <div class="tile sm"><span>مأموريات</span><b>${cnt.missions}</b></div>
-      <div class="tile sm"><span>إجازات بالخصم</span><b>${cnt.unpaid}</b>${cnt.unpaid ? `<small class="muted">${fmt(cnt.unpaidDays)} يوم</small>` : ''}</div>
+      <div class="tile sm"><span>إجازات بالخصم</span><b>${fmt(cnt.unpaidDays)} يوم</b></div>
     </div>
     ${open ? `<div class="muted" style="margin-bottom:8px">⏳ عنده <b>${open}</b> طلب قيد الإجراء (لسه مش منفذ).</div>` : ''}
     <div class="pill-list">${pills}</div>
