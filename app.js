@@ -704,8 +704,10 @@ function bayanText(r) {
   if (r.notes) t += ' — ' + String(r.notes).slice(0, 70);
   return t;
 }
-function leaveFormHTML(r) {
-  const emp = findEmp(r.fingerprint), spec = C.formMap[r.type] || {};
+function leaveFormHTML(r0) {
+  const blank = !r0; // null = نموذج فاضي (الورقة زي ما هي من غير بيانات)
+  const r = r0 || { name: '', fingerprint: '', type: '', start: '', end: '', daysCount: 0, status: '' };
+  const emp = blank ? null : findEmp(r.fingerprint), spec = C.formMap[r.type] || {};
   const permit = C.permitTypes.includes(r.type) ? (r.subType || 'انصراف') : null;
   const mission = r.type === 'مأمورية' ? (r.subType || '') : null;
   const ck = (label, on) => `<span class="lf-ck"><i${on ? ' class="on"' : ''}></i><em>${esc(label)}</em></span>`;
@@ -733,7 +735,7 @@ function leaveFormHTML(r) {
       ${bal ? `<div class="lf-bal"><small>${balLabel}</small><div><b>أساسي :</b> ${fmt(bal.t)} يوم</div><div><b>مرحل :</b> ${fmt(bal.c)} يوم</div>${unpaidLine}</div>` : (isUnpaid ? `<div class="lf-bal">${unpaidLine}</div>` : '')}
       ${isPermitType ? `<div class="lf-bal"><small>الأذونات في شهر ${monthLabel(monthOf(r.start))}</small><div><b>العدد :</b> ${r.permMonth !== undefined ? num(r.permMonth) : permitsInMonth(r.fingerprint, monthOf(r.start), r.key)} إذن</div></div>` : ''}
       <div class="lf-brand"><div class="lf-logo">ACROW</div><div class="lf-logo-sub">Formwork Technology</div><div class="lf-hr">شئون العاملين</div></div>
-      <div class="lf-fields">${fld('الاسم', esc(r.name))}${fld('الإدارة', esc(C.form.management))}${fld('القسم', esc(emp?.dept || C.form.section))}${fld('الرقم الثابت', esc(r.fingerprint))}</div>
+      <div class="lf-fields">${fld('الاسم', esc(r.name))}${fld('الإدارة', blank ? '' : esc(C.form.management))}${fld('القسم', blank ? '' : esc(emp?.dept || C.form.section))}${fld('الرقم الثابت', esc(r.fingerprint))}</div>
     </div>
     <div class="lf-grid"><span class="lf-sec">الأجازات :</span>${row1.map(l => ck(l, spec.box === l)).join('')}
       <span></span>${row2.map(l => ck(l, spec.box === l)).join('')}</div>
@@ -747,14 +749,14 @@ function leaveFormHTML(r) {
     ${fld('البيان', esc(bayanText(r)))}
     ${fld('القائم بعمله أثناء الأجازة', '')}
     ${fld('وظيفته', '')}
-    <div class="lf-sign"><div><b>توقيع الموظف</b><br><span class="lf-small">تحريرا في : ${ymd(todayISO())}</span></div><div><b>التوقيع :</b> ........................</div><div><b>اعتماد المدير المسئول</b></div></div>
+    <div class="lf-sign"><div><b>توقيع الموظف</b><br><span class="lf-small">تحريرا في : ${blank ? '<bdi dir="ltr">....... / ....... / 202...</bdi>' : ymd(todayISO())}</span></div><div><b>التوقيع :</b> ........................</div><div><b>اعتماد المدير المسئول</b></div></div>
   </div>`;
 }
 function printForms(keys, fromQueue = false) {
   const list = keys.map(k => S.reqs.find(r => r.key === k)).filter(Boolean);
   if (!list.length) return toast('مفيش نماذج للطباعة', 'err');
   const pages = []; for (let i = 0; i < list.length; i += 2) pages.push(list.slice(i, i + 2));
-  $('#print-sheet').innerHTML = pages.map(p => `<div class="sheet">${leaveFormHTML(p[0])}<div class="cut">✂</div>${p[1] ? leaveFormHTML(p[1]) : '<div class="lf"></div>'}</div>`).join('');
+  $('#print-sheet').innerHTML = pages.map(p => `<div class="sheet">${leaveFormHTML(p[0])}<div class="cut">✂</div>${leaveFormHTML(p[1] || null)}</div>`).join('');
   document.body.classList.add('print-forms');
   const done = async () => {
     document.body.classList.remove('print-forms'); window.removeEventListener('afterprint', done);
