@@ -330,11 +330,18 @@ html[dir="rtl"] #toasts { transform: translateX(50%); }
 .lf-top.tall { height: 49mm; }
 .rp-bal td, .rp-bal th { line-height: 1.3; }
 
-.tile.main { background: #dcfce7; border-color: #4ade80; }
-.tile.main b { color: #15803d; font-size: 1.7rem; }
-.tile.main span { color: #166534; }
+.tile.hero { background: #dcfce7; border-color: #4ade80; }
+.tile.hero b { color: #15803d; font-size: 1.7rem; }
+.tile.hero span { color: #166534; }
 .stat-tiles.bk { margin: 8px 0; }
 .tile.bk-c b { color: #b45309; } .tile.bk-a b { color: #1d4ed8; } .tile.bk-r b { color: #0f766e; }
 .tile.bk-c, .tile.bk-a, .tile.bk-r { background: #fff; }
 .tile b small { font-size: .72rem; font-weight: 700; color: var(--muted); }
 .bd-sum { font-size: .92rem; margin-top: 6px; line-height: 1.8; }
+
+.stat-tiles.row4 { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 721px) and (max-width: 1000px) { .stat-tiles.row4 { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1700px) { .stat-tiles.row4 { grid-template-columns: repeat(4, 1fr); } }
+.stat-tiles.row4 .tile { padding: 8px 10px; }
+.stat-tiles.row4 .tile span { font-size: .74rem; }
+@media (max-width: 720px) { .stat-tiles.row4 { grid-template-columns: repeat(2, 1fr); } }

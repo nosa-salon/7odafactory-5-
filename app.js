@@ -298,11 +298,11 @@ function renderLookup() {
     <h3 style="margin-top:16px">${esc(e.name)}</h3>
     <div class="muted">بصمة <bdi>${esc(e.fingerprint)}</bdi> · ${esc(e.dept)}</div>
     <div class="stat-tiles">
-      <div class="tile main"><span>الرصيد المتبقي</span><b>${fmt(e.totalBalance)} يوم</b></div>
+      <div class="tile hero"><span>الرصيد المتبقي</span><b>${fmt(e.totalBalance)} يوم</b></div>
       <div class="tile t"><span>الرصيد المرحل المتبقي</span><b>${fmt(e.carriedBalance)} يوم</b></div>
       <div class="tile"><span>إجمالي الأيام المنفذة</span><b>${fmt(total)} يوم</b></div>
     </div>
-    <div class="stat-tiles">
+    <div class="stat-tiles row4">
       <div class="tile sm"><span>نصف يوم</span><b>${bd.halfCount} مرة</b></div>
       <div class="tile sm"><span>أذونات</span><b>${cnt.permits}</b><small class="muted">هذا الشهر: ${permitsInMonth(e.fingerprint, monthOf(todayISO()), null)}</small></div>
       <div class="tile sm"><span>مأموريات</span><b>${cnt.missions}</b></div>
