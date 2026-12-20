@@ -700,9 +700,17 @@ function bayanText(r) {
   if (r.type === 'مأمورية' && r.subType) t += ' ' + r.subType;
   if (C.permitTypes.includes(r.type) && r.subType) t += ' (' + r.subType + ')';
   const d = num(r.daysCount);
-  if (d > 1) t += ` (${fmt(d)} أيام)`;
+  // الإجازات: المدة الأول (يوم / يومين / 3 أيام ...) وبعدها نوع الإجازة
+  if (d > 0 && !C.nonLeaveTypes.includes(r.type) && !C.halfDayTypes.includes(r.type)) t = daysPhrase(d) + ' ' + t;
   if (r.notes) t += ' — ' + String(r.notes).slice(0, 70);
   return t;
+}
+// يوم / يومين / 3 أيام ... / 11 يوم  (+ "ونصف" لو فيه نص يوم)
+function daysPhrase(d) {
+  d = num(d); const whole = Math.floor(d), half = d - whole >= 0.5;
+  if (whole === 0) return half ? 'نصف يوم' : '';
+  const base = whole === 1 ? 'يوم' : whole === 2 ? 'يومين' : whole <= 10 ? `${whole} أيام` : `${whole} يوم`;
+  return half ? `${base} ونصف` : base;
 }
 function leaveFormHTML(r0) {
   const blank = !r0; // null = نموذج فاضي (الورقة زي ما هي من غير بيانات)
